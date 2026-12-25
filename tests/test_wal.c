@@ -19,7 +19,7 @@ static void add_record(char *buf, size_t cap, const char *payload) {
 #define add(buf, payload) add_record(buf, sizeof(buf), payload)
 
 static void write_bytes(const char *path, const char *data, size_t len) {
-    FILE *f = fopen(path, "wb");
+    FILE *f = open_or_die(path, "wb");
     fwrite(data, 1, len, f);
     fclose(f);
 }

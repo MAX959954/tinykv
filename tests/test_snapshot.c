@@ -10,21 +10,16 @@ static void path_in_dir(char *out, size_t n, const char *name) {
     snprintf(out, n, "%s/%s", dir, name);
 }
 
-static char *read_file(const char *path, long *len) {
-    FILE *f = fopen(path, "rb");
-    if (!f) return NULL;
-    fseek(f, 0, SEEK_END);
-    *len = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    char *buf = malloc((size_t)*len + 1);
-    *len = (long)fread(buf, 1, (size_t)*len, f);
-    buf[*len] = '\0';
+// Reads at most cap bytes of the file; returns how many were read.
+static size_t read_file(const char *path, char *buf, size_t cap) {
+    FILE *f = open_or_die(path, "rb");
+    size_t n = fread(buf, 1, cap, f);
     fclose(f);
-    return buf;
+    return n;
 }
 
 static void write_file(const char *path, const char *data, long len) {
-    FILE *f = fopen(path, "wb");
+    FILE *f = open_or_die(path, "wb");
     fwrite(data, 1, (size_t)len, f);
     fclose(f);
 }
@@ -115,8 +110,12 @@ static void test_damage_is_detected(void) {
     HashMap *m = sample_map(20);
     snapshot_write(p, m, 1);
     hashmap_destroy(m);
-    long len = 0;
-    char *good = read_file(p, &len);
+    char good[4096] = "";                                // 20 short records fit easily
+    long len = (long)read_file(p, good, sizeof(good) - 1);
+    enum { MIDDLE = 350 };                               // an offset well inside the records
+    int size_ok = len > MIDDLE + 100 && len < (long)sizeof(good) - 1;
+    CHECK(size_ok);
+    if (!size_ok) return;
 
     // cut off the trailer (and a bit more)
     expect_corrupt("truncated.snap", good, len - 20);
@@ -125,22 +124,18 @@ static void test_damage_is_detected(void) {
     while (last > good && *last != '\n') last--;
     expect_corrupt("no-trailer.snap", good, (long)(last - good) + 1);
     // flip a byte in the middle
-    char *flipped = malloc((size_t)len + 1);
-    memcpy(flipped, good, (size_t)len + 1);
-    flipped[len / 2] ^= 0x20;
+    char flipped[sizeof(good)];
+    memcpy(flipped, good, sizeof(good));
+    flipped[MIDDLE] ^= 0x20;
     expect_corrupt("flipped.snap", flipped, len);
     // trailer count doesn't match the records: drop the first record
     char *first_nl = strchr(good, '\n');
     expect_corrupt("count.snap", first_nl + 1, len - (long)(first_nl + 1 - good));
     // garbage after the trailer
-    char *extra = malloc((size_t)len + 32);
-    memcpy(extra, good, (size_t)len);
+    char extra[sizeof(good) + 32];
+    memcpy(extra, good, sizeof(good));
     snprintf(extra + len, 32, "junk\n");
     expect_corrupt("extra.snap", extra, len + 5);
-
-    free(good);
-    free(flipped);
-    free(extra);
 }
 
 int main(void) {

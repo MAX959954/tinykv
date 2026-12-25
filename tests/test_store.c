@@ -32,10 +32,14 @@ static int get_is(Store *s, const char *key, const char *want) {
 }
 
 static void copy_file(const char *from, const char *to) {
-    FILE *in = fopen(from, "rb"), *out = fopen(to, "wb");
+    FILE *in = open_or_die(from, "rb"), *out = open_or_die(to, "wb");
     char buf[8192];
     size_t n;
-    while ((n = fread(buf, 1, sizeof(buf), in)) > 0) fwrite(buf, 1, n, out);
+    do {
+        n = fread(buf, 1, sizeof(buf), in);
+        fwrite(buf, 1, n, out);
+    } while (n == sizeof(buf));                          // a short read is EOF or an error
+    CHECK(!ferror(in));
     fclose(in);
     fclose(out);
 }
@@ -89,7 +93,7 @@ static void test_torn_tail_is_truncated(void) {
     char p[256]; path_in_dir(p, sizeof(p), "torn.log");
     char rec[WAL_MAX_RECORD];
     size_t len = wal_format_record(rec, sizeof(rec), "SET a 1");
-    FILE *f = fopen(p, "w");
+    FILE *f = open_or_die(p, "w");
     fwrite(rec, 1, len, f);
     fputs("0badc0de SET c 3", f);                        // no '\n'
     fclose(f);
@@ -117,7 +121,7 @@ static void test_corrupt_log_needs_repair(void) {
     }
     long second = (long)(strchr(buf, '\n') - buf) + 1;
     buf[second + 15] = '9';                              // damage "SET b 2"
-    FILE *f = fopen(p, "w");
+    FILE *f = open_or_die(p, "w");
     fputs(buf, f);
     fclose(f);
 
@@ -224,7 +228,7 @@ static void test_leftover_tmp_snapshot_ignored(void) {
     Store *s = open_mode(p, STORE_MODE_GROUP, 0);
     store_set(s, "a", "1");
     store_close(s);
-    FILE *f = fopen(tmp, "w");                           // crash while writing a snapshot
+    FILE *f = open_or_die(tmp, "w");                    // crash while writing a snapshot
     fputs("half a snapsh", f);
     fclose(f);
     s = open_mode(p, STORE_MODE_GROUP, 0);

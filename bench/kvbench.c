@@ -75,6 +75,7 @@ static int roundtrip(int fd, const char *req, size_t len, char *reply, size_t ca
         ssize_t n = recv(fd, reply + got, cap - 1 - got, 0);
         if (n <= 0) return -1;
         got += (size_t)n;
+        if (got >= cap) return -1;        // can't happen; spells out the bound for clang-tidy
         if (memchr(reply, '\n', got)) break;
         if (got == cap - 1) return -1;
     }
