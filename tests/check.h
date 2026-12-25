@@ -5,6 +5,7 @@
 // stopping at the first one.
 #include <ftw.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 
@@ -33,6 +34,17 @@ static int check_failures = 0;
 } while (0)
 
 #define CHECK_DONE() (check_failures == 0 ? 0 : 1)
+
+// fopen for test fixtures: a file that can't be opened means the test setup is
+// broken, so stop right away instead of passing NULL on to stdio.
+static inline FILE *open_or_die(const char *path, const char *mode) {
+    FILE *f = fopen(path, mode);
+    if (!f) {
+        perror(path);
+        exit(1);
+    }
+    return f;
+}
 
 static inline int remove_entry(const char *path, const struct stat *sb, int flag, struct FTW *ftw) {
     (void)sb; (void)flag; (void)ftw;
